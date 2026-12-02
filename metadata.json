@@ -1,0 +1,6 @@
+{
+  "name": "ChargeSpot",
+  "description": "Smart EV Charging Station Locator and Booking System for Drivers and Network Administrators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

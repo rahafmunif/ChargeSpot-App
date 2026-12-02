@@ -1,11 +1,39 @@
-<div align="center">
+# ChargeSpot — Smart EV Charging Station Locator and Booking System
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+ChargeSpot is a responsive React, TypeScript, and Tailwind CSS web application supporting two distinct operational interfaces:
 
-  <h1>Built with AI Studio</h2>
+1. **Driver Interface (Mobile-Friendly & Desktop Responsive)**
+   - Sign in & driver registration flow
+   - Vehicle garage & payment method management
+   - Interactive station locator map and filterable station directory (distance, price, connector type, real-time bay availability)
+   - Slot reservation, modification, cancellation, and confirmation codes
+   - Check-in, live charging session console, session end, and itemized cost calculation
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+2. **System Admin Dashboard (Desktop Sidebar Workspace)**
+   - Network overview KPIs, charger utilization metrics, and reservation/cancellation trend charts
+   - Charging station and individual bay management with real-time status updates
+   - Flagged & out-of-service charger maintenance queue
+   - Driver and administrator account management
+   - Usage and revenue reporting with CSV export
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Current Architecture & Simulated Services
 
-</div>
+This first iteration runs entirely with realistic client-side sample data and modular service boundaries so all flows can be tested interactively without requiring external credentials:
+
+- **Supabase Readiness**: `src/lib/supabase.ts` and `supabase/schema.sql` define the normalized relational schema, table constants, and environment variable hooks (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
+- **Simulated Charger IoT Sensor (`src/services/simulatedIoT.ts`)**: Simulates live charging power draw (kW), kWh delivery accumulation, and battery state-of-charge progression.
+- **Simulated Payment Gateway (`src/services/simulatedPayment.ts`)**: Simulates card pre-authorization and final session cost capture.
+
+## Local Development
+
+```bash
+npm install
+npm run dev
+```
+
+Build and type-check:
+
+```bash
+npm run lint
+npm run build
+```
