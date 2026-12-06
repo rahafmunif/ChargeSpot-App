@@ -49,19 +49,20 @@ It supports dual operating modes:
 
 ---
 
-## Technology Stack & System Architecture
+## Technology Stack & Development Environment
 
-- **Frontend**: React 19, TypeScript, Vite 8, Tailwind CSS v4, `lucide-react`
-- **Backend / Database**: Supabase (`@supabase/supabase-js` v2), PostgreSQL (`pgcrypto`, `btree_gist`, `pg_cron`), Row Level Security (RLS), PL/pgSQL triggers & `SECURITY DEFINER` RPCs
-- **Hosting & Automation**: Vercel (frontend hosting), GitHub Actions (encrypted scheduled database backups)
-- **Testing & Tooling**: Bun, Node.js (`tsx --test`), `tsc --noEmit`, Vite build, PostgreSQL SQL verification suite (`supabase/tests/verify_chargespot_security_and_integrity.sql`)
-
-### Development Environment
-- **IDE**: Visual Studio Code
-- **AI-Assisted Workspace**: Google AI Studio
+- **Frontend**: React (`19`), TypeScript, Tailwind CSS (`v4`), and Vite (`8`) (with `lucide-react`)
+- **Backend**: Supabase (`@supabase/supabase-js` v2) and PostgreSQL Functions (`PL/pgSQL` triggers and `SECURITY DEFINER` RPCs)
+- **Database**: PostgreSQL (`pgcrypto`, `btree_gist`, `pg_cron`), Row Level Security (RLS)
+- **Code Editor**: Visual Studio Code
+- **Runtime**: Node.js
+- **Package Manager**: Bun
 - **Version Control**: Git and GitHub
-- **Runtime & Package Management**: Node.js and Bun
-- **AI Assistance**: Gemini and ChatGPT (used for AI-assisted code generation, debugging, documentation, and implementation guidance)
+- **Authentication**: Supabase Auth
+- **Hosting**: Vercel
+- **Backup and Recovery**: GitHub Actions and GPG (AES-256)
+- **Testing & Tooling**: `tsx --test`, `tsc --noEmit`, Vite build, and PostgreSQL verification script (`supabase/tests/verify_chargespot_security_and_integrity.sql`)
+- **AI-Assisted Development**: Google AI Studio, Gemini, and ChatGPT (used for code generation, debugging, documentation, and implementation guidance)
 
 ### Project Structure
 
@@ -203,10 +204,11 @@ In addition to the in-app JSON snapshot export (`SystemLogsBackupView`), an exte
   - **Scheduled Backup Run #5**: December 5, 2026, at 9:40 AM Saudi time — **Successful** (duration: `1 minute 47 seconds`).
   - A temporary **Schedule Test** workflow was successfully verified and subsequently disabled.
 - **Isolated Database Recovery Verification**:
-  - An isolated end-to-end recovery test restored **9 application tables**, **109 application records**, **4 authentication accounts** (`auth.users`), and **4 identities** (`auth.identities`).
+  - An isolated end-to-end recovery test restored **9 application tables**, **109 application records**, **4 authentication accounts** (`auth.users`), and **4 authentication identities** (`auth.identities`).
   - Passed **108 table permission checks** and restored **28 RLS policies**.
-  - Successfully validated **Admin** and **Driver** sign-in flows and role-scoped application data access on the restored database.
-  - *Scope Note*: This database recovery test validates restoration of the PostgreSQL schema, application data, authentication records, table permissions, and RLS policies; it does not represent a full restoration of all external Supabase platform settings (such as dashboard configurations or project-level platform secrets).
+  - Completed successful **Admin** and **Driver** login tests and role-scoped application data access after recovery.
+  - Completed successful modification of restored data in the isolated recovery environment without affecting the original production database.
+  - *Scope Note*: This recovery test validates restoration of the PostgreSQL schema, application data, authentication accounts/identities, table permissions, and RLS policies; it is not a complete restoration of all Supabase platform settings (such as external dashboard configurations or project-level platform secrets).
 
 ---
 
@@ -313,11 +315,19 @@ The following scripts are defined in `package.json` and executed via Bun:
 
 ## Verification Status
 
-The following operational milestones have been verified:
-- **Local Installation & Startup**: Successful dependency installation with Bun (`bun install --frozen-lockfile` / `bun.cmd install --frozen-lockfile`) and local application startup through Visual Studio Code at `http://localhost:3000`.
-- **Database Connectivity & Background Reconciliation**: Verified live Supabase PostgreSQL connectivity and `pg_cron` scheduling of `reconcile_expired_reservations_internal()` every minute.
-- **Production Deployment & Auth Flows**: Successful deployment on Vercel (`https://chargespot-app.vercel.app`) with verified Admin and Driver sign-in flows.
-- **Scheduled Encrypted Backups & Isolated Recovery**: Verified scheduled backup Runs #4 and #5 (`chargespot-backup`, `180 KB`, AES-256 GPG, SHA-256 digest, 30-day retention) and the isolated database recovery test (9 tables, 109 records, 4 auth accounts, 4 identities, 108 permission checks, 28 RLS policies).
+### Verified Results
+- **Local Dependency Installation**: Verified using Bun (`bun install --frozen-lockfile` / `bun.cmd install --frozen-lockfile`).
+- **Local Application Startup**: Verified startup through Visual Studio Code at `http://localhost:3000`.
+- **Live Database Connectivity**: Verified live Supabase PostgreSQL connectivity and background `pg_cron` execution of `reconcile_expired_reservations_internal()` every minute.
+- **Production Deployment on Vercel**: Verified deployment at `https://chargespot-app.vercel.app`.
+- **Deployed Authentication Flows**: Verified Admin and Driver login tests on the deployed Vercel website.
+- **Automatic Encrypted Database Backups**: Verified scheduled GitHub Actions backup Runs #4 and #5 (`chargespot-backup`, `180 KB`, AES-256 via GPG, SHA-256 artifact digest, 30-day retention).
+- **Isolated Database Recovery Testing**: Verified restoration of 9 tables, 109 records, 4 auth accounts, 4 auth identities, 108 permission checks, 28 RLS policies, post-recovery Admin/Driver logins, and isolated data modifications without impacting the original database.
+
+### Tests & Integrations Not Performed
+- **Live Payment Processing & Physical Charger Hardware**: Real merchant payment gateway transactions and physical OCPP charger hardware telemetry tests have not been performed, as both integrations remain simulated by design.
+- **Full Supabase Platform-Level Restore**: Complete restoration of all external Supabase project/platform dashboard settings outside the PostgreSQL database dump has not been performed.
+- **Automated Test Re-Execution**: No fresh rerun of `bun run test` or `supabase/tests/verify_chargespot_security_and_integrity.sql` is claimed as part of this documentation update.
 
 ---
 
