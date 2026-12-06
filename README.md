@@ -346,9 +346,3 @@ The following scripts are defined in `package.json` and executed via Bun:
   bun run lint
   bun run build
   ```
-
----
-
-## AI-Assisted Development Disclosure
-
-Gemini and ChatGPT were used to assist with code generation, debugging, documentation, and implementation guidance throughout the development of ChargeSpot. The project team directed all requirements and architectural decisions, configured and connected the local development environment, Supabase database, Vercel deployment, and GitHub Actions backup workflows, and performed integration, security, backup/recovery, and end-to-end verification.
