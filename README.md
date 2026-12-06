@@ -10,6 +10,15 @@ It supports dual operating modes:
 
 ---
 
+## Production Deployment
+
+- **Hosting Platform**: Vercel
+- **Production URL**: `https://chargespot-app.vercel.app`
+- **Source Repository**: `https://github.com/rahafmunif/ChargeSpot-App` *(Private Repository)*
+- **Live Deployment Verification**: Both **Admin** and **Driver** sign-in flows were successfully tested against live Supabase connectivity on the deployed Vercel site.
+
+---
+
 ## Core Features
 
 ### Driver Portal (Mobile-Friendly & Desktop Responsive)
@@ -43,14 +52,23 @@ It supports dual operating modes:
 ## Technology Stack & System Architecture
 
 - **Frontend**: React 19, TypeScript, Vite 8, Tailwind CSS v4, `lucide-react`
-- **Backend / Database**: Supabase (`@supabase/supabase-js` v2), PostgreSQL (`pgcrypto`, `btree_gist`), Row Level Security (RLS), PL/pgSQL triggers & `SECURITY DEFINER` RPCs
-- **Testing & Tooling**: Node/TypeScript test runner (`tsx --test`), `tsc --noEmit`, Vite build, PostgreSQL SQL verification suite (`supabase/tests/verify_chargespot_security_and_integrity.sql`)
+- **Backend / Database**: Supabase (`@supabase/supabase-js` v2), PostgreSQL (`pgcrypto`, `btree_gist`, `pg_cron`), Row Level Security (RLS), PL/pgSQL triggers & `SECURITY DEFINER` RPCs
+- **Hosting & Automation**: Vercel (frontend hosting), GitHub Actions (encrypted scheduled database backups)
+- **Testing & Tooling**: Bun, Node.js (`tsx --test`), `tsc --noEmit`, Vite build, PostgreSQL SQL verification suite (`supabase/tests/verify_chargespot_security_and_integrity.sql`)
+
+### Development Environment
+- **IDE**: Visual Studio Code
+- **AI-Assisted Workspace**: Google AI Studio
+- **Version Control**: Git and GitHub
+- **Runtime & Package Management**: Node.js and Bun
+- **AI Assistance**: Gemini and ChatGPT (used for AI-assisted code generation, debugging, documentation, and implementation guidance)
 
 ### Project Structure
 
 ```text
 ├── index.html                                  # HTML entry & metadata
 ├── package.json                                # Scripts and dependencies
+├── bun.lock                                    # Locked Bun dependency graph
 ├── vite.config.ts                              # Vite build & dev server config
 ├── .env.example                                # Environment variable placeholders
 ├── .gitignore                                  # Excludes .env*, dist/, node_modules/
@@ -133,7 +151,8 @@ Protected driver and settlement workflows execute exclusively through `SECURITY 
 
 ## Automatic Reservation Expiration & Charger Release
 
-- `reconcile_expired_reservations()` (wrapping `reconcile_expired_reservations_internal()`) runs automatically on operational data loads and explicit reconciliations:
+- **Scheduled Background Reconciliation (`pg_cron`)**: Supabase `pg_cron` is configured to execute `reconcile_expired_reservations_internal()` **every minute**, ensuring expired bookings are reconciled automatically in the background regardless of whether any client application session is open.
+- **On-Demand & Load-Time Reconciliation**: `reconcile_expired_reservations()` (wrapping `reconcile_expired_reservations_internal()`) also executes on operational data loads and explicit reconciliations:
   - Marks `reserved` bookings past `start_time + 10 minutes` (without check-in) as `no_show`.
   - Voids simulated pre-authorizations (`voided`) for unattended bookings.
   - Releases `reserved` holds back to `available` (or `out_of_service` when an active blocking fault exists) and synchronizes bay statuses with active sessions and imminent holds (`<= 2 hours` ahead).
@@ -171,50 +190,86 @@ Protected driver and settlement workflows execute exclusively through `SECURITY 
 
 ## Encrypted Database Backup & Recovery (External GitHub Actions Workflow)
 
-In addition to the in-app JSON snapshot export (`SystemLogsBackupView`), an external encrypted backup and recovery workflow has been configured via GitHub Actions:
+In addition to the in-app JSON snapshot export (`SystemLogsBackupView`), an external encrypted backup and recovery workflow is configured via GitHub Actions:
 
-- **Mechanism**: Daily scheduled GitHub Actions backup pipeline (using GitHub Secrets outside this repository) that dumps the Supabase PostgreSQL database, encrypts the backup archive with **AES-256** encryption, and manages retention securely.
-- **Isolated Recovery Verification**: An isolated end-to-end recovery test has been executed and passed:
-  - Restored **9 application tables** and **109 application records**.
-  - Restored **4 authentication accounts** (`auth.users`) and **4 identities** (`auth.identities`).
+- **Mechanism & Encryption**:
+  - Automated GitHub Actions workflow (using GitHub Secrets stored outside this repository) dumps the Supabase PostgreSQL database, encrypts the archive using **AES-256 encryption via GPG**, and generates a **SHA-256 artifact digest**.
+  - **Backup Artifact**: `chargespot-backup`
+  - **Latest Verified Artifact Size**: `180 KB`
+  - **Retention Period**: `30 days`
+  - **Intended Daily Schedule**: `3:17 AM Saudi time` (`00:17 UTC`), subject to standard GitHub Actions cron scheduling delays.
+- **Verified Scheduled Backup Executions**:
+  - **Scheduled Backup Run #4**: December 4, 2026, at 3:17 AM Saudi time — **Successful** (duration: `1 minute 50 seconds`).
+  - **Scheduled Backup Run #5**: December 5, 2026, at 9:40 AM Saudi time — **Successful** (duration: `1 minute 47 seconds`).
+  - A temporary **Schedule Test** workflow was successfully verified and subsequently disabled.
+- **Isolated Database Recovery Verification**:
+  - An isolated end-to-end recovery test restored **9 application tables**, **109 application records**, **4 authentication accounts** (`auth.users`), and **4 identities** (`auth.identities`).
   - Passed **108 table permission checks** and restored **28 RLS policies**.
-  - Verified both **Admin** and **Driver** sign-in flows and full role-scoped application data access against the restored database.
-- **Current Verification Status**: While the isolated recovery test succeeded, **the first automatic daily scheduled backup execution has not yet been verified** (confirm the first scheduled GitHub Actions run completes successfully after enabling the schedule).
+  - Successfully validated **Admin** and **Driver** sign-in flows and role-scoped application data access on the restored database.
+  - *Scope Note*: This database recovery test validates restoration of the PostgreSQL schema, application data, authentication records, table permissions, and RLS policies; it does not represent a full restoration of all external Supabase platform settings (such as dashboard configurations or project-level platform secrets).
 
 ---
 
 ## Local Installation & Environment Variables
 
 ### Prerequisites
-- Node.js 20+ (or compatible runtime with `npm` / `tsx`)
+- **Bun** and **Node.js** 20+
 - A Supabase project (optional—omit Supabase variables to run in Local Preview Mode)
 
 ### 1. Install Dependencies
+Using Bun (macOS/Linux):
 ```bash
-npm install
+bun install --frozen-lockfile
+```
+
+Using Windows PowerShell:
+```powershell
+bun.cmd install --frozen-lockfile
 ```
 
 ### 2. Configure Environment Variables
-Copy `.env.example` to `.env` (`.env*` files are excluded from Git by `.gitignore`):
+Create `.env.local` using `.env.example` as a template (`.env*` files are excluded from Git by `.gitignore`):
 
 ```bash
-cp .env.example .env
+cp .env.example .env.local
 ```
 
-Set the required placeholders in your local `.env` (never commit `.env` or real secrets):
+Configure only the live Supabase public connection variables in `.env.local` (never commit `.env.local` or any private secrets):
 
 | Variable | Scope | Description |
 |---|---|---|
 | `VITE_SUPABASE_URL` | Client (Public) | Your Supabase project URL (`https://<project-ref>.supabase.co`). Leave empty for Local Preview Mode. |
 | `VITE_SUPABASE_ANON_KEY` | Client (Public) | Your Supabase public anon / publishable browser key. **Never** use `service_role` or `sb_secret_*` keys in `VITE_*` variables. |
-| `GEMINI_API_KEY` | Server (Optional) | Reserved placeholder for server-side Gemini API usage if enabled. |
-| `APP_URL` | Server (Optional) | Hosting URL placeholder. |
+| `GEMINI_API_KEY` | Server (Optional) | Reserved placeholder in `.env.example` for server-side Gemini API usage if enabled (not required for live Supabase mode). |
+| `APP_URL` | Server (Optional) | Hosting URL placeholder in `.env.example`. |
 
 ### 3. Run Locally
+Using Bun (macOS/Linux):
 ```bash
-npm run dev
+bun run dev --host 127.0.0.1
 ```
-The Vite dev server runs on port `3000` (`http://localhost:3000`).
+
+Using Windows PowerShell:
+```powershell
+bun.cmd run dev --host 127.0.0.1
+```
+
+The application is accessible locally at `http://localhost:3000`.
+
+---
+
+## Vercel Build Configuration
+
+When deploying ChargeSpot on Vercel:
+
+| Setting | Value |
+|---|---|
+| **Framework / Application Preset** | `Vite` |
+| **Root Directory** | `./` |
+| **Install Command** | `bun install --frozen-lockfile` |
+| **Build Command** | `bun run build` |
+| **Output Directory** | `dist` |
+| **Environment Variables** | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` |
 
 ---
 
@@ -244,13 +299,25 @@ If connecting to a live Supabase project:
 
 ## Testing, Linting & Build Commands
 
-| Command | Purpose |
-|---|---|
-| `npm test` | Runs automated unit & RPC contract tests (`tsx --test tests/chargespot.test.ts`). |
-| `npm run lint` | Runs TypeScript type-checking (`tsc --noEmit`). |
-| `npm run build` | Builds the production bundle into `dist/`. |
-| `npm run preview` | Previews the built `dist/` bundle locally. |
-| `npm run clean` | Removes `dist/` and `server.js`. |
+The following scripts are defined in `package.json` and executed via Bun:
+
+| Bun Command | Underlying `package.json` Script | Purpose |
+|---|---|---|
+| `bun run test` | `tsx --test tests/chargespot.test.ts` | Runs automated unit & RPC contract tests. |
+| `bun run lint` | `tsc --noEmit` | Runs TypeScript type-checking. |
+| `bun run build` | `vite build` | Builds the production bundle into `dist/`. |
+| `bun run preview` | `vite preview` | Previews the built `dist/` bundle locally. |
+| `bun run clean` | `rm -rf dist server.js` | Removes `dist/` and `server.js`. |
+
+---
+
+## Verification Status
+
+The following operational milestones have been verified:
+- **Local Installation & Startup**: Successful dependency installation with Bun (`bun install --frozen-lockfile` / `bun.cmd install --frozen-lockfile`) and local application startup through Visual Studio Code at `http://localhost:3000`.
+- **Database Connectivity & Background Reconciliation**: Verified live Supabase PostgreSQL connectivity and `pg_cron` scheduling of `reconcile_expired_reservations_internal()` every minute.
+- **Production Deployment & Auth Flows**: Successful deployment on Vercel (`https://chargespot-app.vercel.app`) with verified Admin and Driver sign-in flows.
+- **Scheduled Encrypted Backups & Isolated Recovery**: Verified scheduled backup Runs #4 and #5 (`chargespot-backup`, `180 KB`, AES-256 GPG, SHA-256 digest, 30-day retention) and the isolated database recovery test (9 tables, 109 records, 4 auth accounts, 4 identities, 108 permission checks, 28 RLS policies).
 
 ---
 
@@ -263,9 +330,15 @@ If connecting to a live Supabase project:
 - **Schema & Migration Discipline**:
   - Never modify historical already-applied migrations; add new timestamped SQL files under `supabase/migrations/` and keep `supabase/schema.sql` and `supabase/tests/verify_chargespot_security_and_integrity.sql` synchronized.
   - Preserve existing RLS policies, `SECURITY DEFINER` RPC permissions, and append-only `historical_records` triggers.
-- **Verification Before Pushing**:
+- **Pre-Push Checks**:
   ```bash
-  npm test
-  npm run lint
-  npm run build
+  bun run test
+  bun run lint
+  bun run build
   ```
+
+---
+
+## AI-Assisted Development Disclosure
+
+Gemini and ChatGPT were used to assist with code generation, debugging, documentation, and implementation guidance throughout the development of ChargeSpot. The project team directed all requirements and architectural decisions, configured and connected the local development environment, Supabase database, Vercel deployment, and GitHub Actions backup workflows, and performed integration, security, backup/recovery, and end-to-end verification.
