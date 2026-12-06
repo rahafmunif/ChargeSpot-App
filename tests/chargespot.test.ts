@@ -46,6 +46,12 @@ import {
   simulateSessionTelemetry,
 } from '../src/services/simulatedIoT';
 import {
+  calculateSessionCost,
+  preAuthorizeSimulatedPayment,
+  processSimulatedPayment,
+  voidSimulatedAuthorization,
+} from '../src/services/simulatedPayment';
+import {
   ensureAuthenticatedSession,
   formatSupabaseError,
   modifyReservationWithClient,
@@ -803,4 +809,125 @@ test('Charging telemetry: SOC matches min(100, starting + (energy/capacity)*100)
   assert.equal(syncRes.data?.currentSoc, 35.91);
 });
 
+// ---------------------------------------------------------------------------
+// Simulated Payment Gateway unit tests (test data only, no real cards)
+// ---------------------------------------------------------------------------
 
+const TEST_CARD = SAMPLE_PAYMENT_METHODS[0]; // Visa •••• 4242 (simulated token)
+const DECLINED_TEST_CARD = { ...TEST_CARD, id: 'pm-test-0000', last4: '0000' };
+
+test('Simulated payment: calculateSessionCost multiplies energy delivered by price per kWh and rounds to 2 decimals', () => {
+  // 20 kWh x $0.40 = $8.00
+  const standard = calculateSessionCost({ energyDeliveredKwh: 20, pricePerKwh: 0.4 });
+  assert.equal(standard.totalCost, 8);
+  assert.equal(standard.energyDeliveredKwh, 20);
+  assert.equal(standard.ratePerKwh, 0.4);
+
+  // No energy delivered -> no cost
+  const zero = calculateSessionCost({ energyDeliveredKwh: 0, pricePerKwh: 0.4 });
+  assert.equal(zero.totalCost, 0);
+
+  // 10.1234 kWh x $0.40 = 4.04936 -> rounded to $4.05
+  const rounded = calculateSessionCost({ energyDeliveredKwh: 10.1234, pricePerKwh: 0.4 });
+  assert.equal(rounded.totalCost, 4.05);
+  assert.equal(rounded.energyDeliveredKwh, 10.1234);
+});
+
+test('UC08: preAuthorizeSimulatedPayment approves, declines, times out, and rejects test cards ending in 0000', () => {
+  // Approve -> authorized with a SIM-AUTH reference (random digits, so only the prefix is checked)
+  const approved = preAuthorizeSimulatedPayment({
+    amountUsd: 12.5,
+    paymentMethod: TEST_CARD,
+    behavior: 'approve',
+  });
+  assert.equal(approved.authorized, true);
+  assert.equal(approved.outcome, 'approve');
+  assert.match(approved.preAuthReference, /^SIM-AUTH-\d{6}$/);
+  assert.equal(approved.amountUsd, 12.5);
+  assert.equal(approved.tokenLabel, 'Visa •••• 4242');
+  assert.equal(approved.simulated, true);
+
+  // No behavior given -> defaults to approve
+  const defaultBehavior = preAuthorizeSimulatedPayment({
+    amountUsd: 12.5,
+    paymentMethod: TEST_CARD,
+  });
+  assert.equal(defaultBehavior.authorized, true);
+
+  // Decline -> not authorized, no reference
+  const declined = preAuthorizeSimulatedPayment({
+    amountUsd: 12.5,
+    paymentMethod: TEST_CARD,
+    behavior: 'decline',
+  });
+  assert.equal(declined.authorized, false);
+  assert.equal(declined.outcome, 'decline');
+  assert.equal(declined.preAuthReference, '');
+
+  // Timeout -> not authorized, no reference
+  const timedOut = preAuthorizeSimulatedPayment({
+    amountUsd: 12.5,
+    paymentMethod: TEST_CARD,
+    behavior: 'timeout',
+  });
+  assert.equal(timedOut.authorized, false);
+  assert.equal(timedOut.outcome, 'timeout');
+  assert.equal(timedOut.preAuthReference, '');
+
+  // Test card ending in 0000 is always declined, even when behavior is approve
+  const invalidCard = preAuthorizeSimulatedPayment({
+    amountUsd: 12.5,
+    paymentMethod: DECLINED_TEST_CARD,
+    behavior: 'approve',
+  });
+  assert.equal(invalidCard.authorized, false);
+  assert.equal(invalidCard.outcome, 'decline');
+  assert.equal(invalidCard.preAuthReference, '');
+});
+
+test('UC27: processSimulatedPayment settles approved charges and fails on decline or timeout', () => {
+  // Approve -> success with a SIM-PAY reference
+  const paid = processSimulatedPayment(8, TEST_CARD, 'approve');
+  assert.equal(paid.success, true);
+  assert.equal(paid.outcome, 'approve');
+  assert.match(paid.referenceId, /^SIM-PAY-\d{6}$/);
+  assert.equal(paid.amountUsd, 8);
+  assert.equal(paid.chargedTokenLabel, 'Visa •••• 4242');
+
+  // Decline -> not settled
+  const declined = processSimulatedPayment(8, TEST_CARD, 'decline');
+  assert.equal(declined.success, false);
+  assert.equal(declined.outcome, 'decline');
+  assert.equal(declined.referenceId, '');
+
+  // Timeout -> not settled
+  const timedOut = processSimulatedPayment(8, TEST_CARD, 'timeout');
+  assert.equal(timedOut.success, false);
+  assert.equal(timedOut.outcome, 'timeout');
+  assert.equal(timedOut.referenceId, '');
+
+  // No payment method given -> charges the account default simulated token
+  const defaultToken = processSimulatedPayment(8);
+  assert.equal(defaultToken.success, true);
+  assert.equal(defaultToken.chargedTokenLabel, 'Account Default Token (Simulated)');
+});
+
+test('UC10: voidSimulatedAuthorization voids the pre-authorization or reports a failure for admin review', () => {
+  // Void succeeds -> voided with a SIM-VOID reference
+  const voided = voidSimulatedAuthorization({
+    preAuthReference: 'SIM-AUTH-123456',
+    simulateVoidFailure: false,
+  });
+  assert.equal(voided.voided, true);
+  assert.match(voided.voidReference, /^SIM-VOID-\d{6}$/);
+  assert.match(voided.message, /SIM-AUTH-123456/);
+
+  // Void fails -> not voided, flagged for review
+  const failed = voidSimulatedAuthorization({
+    preAuthReference: 'SIM-AUTH-123456',
+    simulateVoidFailure: true,
+  });
+  assert.equal(failed.voided, false);
+  assert.equal(failed.voidReference, '');
+  assert.match(failed.message, /administrator billing review/i);
+});
