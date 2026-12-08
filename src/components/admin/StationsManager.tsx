@@ -46,7 +46,7 @@ export const StationsManager: React.FC = () => {
   } = useAppState();
 
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [statusFilter, setStatusFilter] = useState<ChargerStatus | 'All'>('All');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error' | 'warning';
@@ -99,27 +99,24 @@ export const StationsManager: React.FC = () => {
     ChargerStatus.AVAILABLE
   );
 
-  const filteredStations = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const normalizedFilter = statusFilter.trim().toLowerCase();
+ const filteredStations = useMemo(() => {
+  const q = search.trim().toLowerCase();
 
-    return stations.filter((s) => {
-      const matchesSearch =
-        !q ||
-        s.name.toLowerCase().includes(q) ||
-        s.address.toLowerCase().includes(q) ||
-        s.city.toLowerCase().includes(q) ||
-        s.chargers.some((c) => c.portId.toLowerCase().includes(q));
+  return stations.filter((s) => {
+    const matchesSearch =
+      !q ||
+      s.name.toLowerCase().includes(q) ||
+      s.address.toLowerCase().includes(q) ||
+      s.city.toLowerCase().includes(q) ||
+      s.chargers.some((c) => c.portId.toLowerCase().includes(q));
 
-      const matchesStatus =
-        normalizedFilter === 'all' ||
-        s.chargers.some(
-          (c) => String(c.status).toLowerCase() === normalizedFilter
-        );
+    const matchesStatus =
+      statusFilter === 'All' ||
+      s.chargers.some((c) => c.status === statusFilter);
 
-      return matchesSearch && matchesStatus;
-    });
-  }, [stations, search, statusFilter]);
+    return matchesSearch && matchesStatus;
+  });
+}, [stations, search, statusFilter]);
 
   const resetStationForm = () => {
     setStationName('');
@@ -434,23 +431,25 @@ export const StationsManager: React.FC = () => {
             />
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <select
-              aria-label="Filter by charger status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:outline-none"
-            >
-              <option value="All">All</option>
-              <option value="Available">Available</option>
-              <option value="Reserved">Reserved</option>
-              <option value="Occupied">Occupied</option>
-              <option value="Out of Service">Out of Service</option>
-            </select>
+  <select
+    aria-label="Filter by charger status"
+    value={statusFilter}
+    onChange={(e) =>
+      setStatusFilter(e.target.value as ChargerStatus | 'All')
+    }
+    className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800"
+  >
+    <option value="All">All</option>
+    <option value={ChargerStatus.AVAILABLE}>Available</option>
+    <option value={ChargerStatus.RESERVED}>Reserved</option>
+    <option value={ChargerStatus.OCCUPIED}>Occupied</option>
+    <option value={ChargerStatus.OUT_OF_SERVICE}>Out of Service</option>
+  </select>
 
-            <span className="text-sm text-slate-600">
-              {filteredStations.length} matching stations
-            </span>
-          </div>
+  <span className="text-sm text-slate-600">
+    {filteredStations.length} matching stations
+  </span>
+</div>
           <button
             type="button"
             onClick={() => {
@@ -668,226 +667,458 @@ export const StationsManager: React.FC = () => {
           </div>
         ) : filteredStations.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
-            No matching stations
+            No charging stations match your search query.
           </div>
-        ) : (
-          filteredStations.map((station) => {
-            const isAddingCharger = addingChargerStationId === station.id;
-            const isEditingChargerHere = editingCharger?.stationId === station.id;
+        ) : null}
+        {filteredStations.map((station) => {
+          const isAddingCharger = addingChargerStationId === station.id;
+          const isEditingChargerHere = editingCharger?.stationId === station.id;
 
-            return (
-              <section
-                key={station.id}
-                className="bg-white border border-slate-200 rounded-xl overflow-hidden"
-              >
-                <div className="px-5 py-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/50">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-display text-base font-bold text-navy-900">
-                        {station.name}
-                      </h2>
-                      <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-200/70 text-slate-700 tabular-nums">
-                        {station.chargers.length} port(s)
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                      {station.address}, {station.city} · ({station.latitude},{' '}
-                      {station.longitude}) · {station.distanceKm} km · Hours:{' '}
-                      {station.operatingHours}
+          return (
+            <section
+              key={station.id}
+              className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+            >
+              <div className="px-5 py-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/50">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-base font-bold text-navy-900">
+                      {station.name}
+                    </h2>
+                    <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-200/70 text-slate-700 tabular-nums">
+                      {station.chargers.length} port(s)
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                    {station.address}, {station.city} · ({station.latitude},{' '}
+                    {station.longitude}) · {station.distanceKm} km · Hours:{' '}
+                    {station.operatingHours}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openAddChargerForm(station.id)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-navy-900 text-xs font-semibold text-navy-900 inline-flex items-center gap-1.5 min-h-[36px]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Charger Port</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startEditStation(station)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-navy-900 text-xs font-semibold text-navy-900 inline-flex items-center gap-1.5 min-h-[36px]"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit Station</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setConfirmDeleteStationId(
+                        confirmDeleteStationId === station.id ? null : station.id
+                      )
+                    }
+                    className="px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-xs font-semibold text-red-700 inline-flex items-center gap-1.5 min-h-[36px]"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Station</span>
+                  </button>
+                </div>
+              </div>
+
+              {confirmDeleteStationId === station.id && (
+                <div
+                  role="alertdialog"
+                  className="px-5 py-3.5 bg-red-50 border-b border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="text-xs text-red-900">
+                    <p className="font-bold">
+                      Confirm Deletion of "{station.name}"
+                    </p>
+                    <p className="mt-0.5">
+                      Warning: Deleting this station will permanently remove its{' '}
+                      <strong>{station.chargers.length}</strong> associated
+                      charger port(s). Historical bookings and charging sessions
+                      remain preserved.
                     </p>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => openAddChargerForm(station.id)}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-navy-900 text-xs font-semibold text-navy-900 inline-flex items-center gap-1.5 min-h-[36px]"
+                      onClick={() => setConfirmDeleteStationId(null)}
+                      className="px-3 h-9 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Charger Port</span>
+                      Cancel
                     </button>
                     <button
                       type="button"
-                      onClick={() => startEditStation(station)}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-navy-900 text-xs font-semibold text-navy-900 inline-flex items-center gap-1.5 min-h-[36px]"
+                      disabled={busy}
+                      onClick={() => void handleConfirmDeleteStation(station)}
+                      className="px-3.5 h-9 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit Station</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setConfirmDeleteStationId(
-                          confirmDeleteStationId === station.id ? null : station.id
-                        )
-                      }
-                      className="px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-xs font-semibold text-red-700 inline-flex items-center gap-1.5 min-h-[36px]"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete Station</span>
+                      Confirm Delete
                     </button>
                   </div>
                 </div>
+              )}
 
-                {confirmDeleteStationId === station.id && (
-                  <div
-                    role="alertdialog"
-                    className="px-5 py-3.5 bg-red-50 border-b border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div className="text-xs text-red-900">
-                      <p className="font-bold">
-                        Confirm Deletion of "{station.name}"
-                      </p>
-                      <p className="mt-0.5">
-                        Warning: Deleting this station will permanently remove its{' '}
-                        <strong>{station.chargers.length}</strong> associated
-                        charger port(s). Historical bookings and charging sessions
-                        remain preserved.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteStationId(null)}
-                        className="px-3 h-9 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleConfirmDeleteStation(station)}
-                        className="px-3.5 h-9 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold"
-                      >
-                        Confirm Delete
-                      </button>
-                    </div>
+              {/* Add or Edit Charger Form */}
+              {(isAddingCharger || isEditingChargerHere) && (
+                <form
+                  onSubmit={(e) => handleSaveCharger(e, station.id)}
+                  className="px-5 py-4 bg-emerald-50/50 border-b border-slate-200 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold text-navy-900">
+                      {isEditingChargerHere
+                        ? 'Edit Charger Port'
+                        : `Register New Charger Port at ${station.name}`}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingChargerStationId(null);
+                        setEditingCharger(null);
+                      }}
+                      className="text-xs text-slate-500 hover:text-navy-900"
+                    >
+                      Cancel
+                    </button>
                   </div>
-                )}
 
-                {/* Add or Edit Charger Form */}
-                {(isAddingCharger || isEditingChargerHere) && (
-                  <form
-                    onSubmit={(e) => handleSaveCharger(e, station.id)}
-                    className="px-5 py-4 bg-emerald-50/50 border-b border-slate-200 space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-bold text-navy-900">
-                        {isEditingChargerHere
-                          ? 'Edit Charger Port'
-                          : `Register New Charger Port at ${station.name}`}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAddingChargerStationId(null);
-                          setEditingCharger(null);
-                        }}
-                        className="text-xs text-slate-500 hover:text-navy-900"
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                        Unique Port ID *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={portId}
+                        onChange={(e) => setPortId(e.target.value)}
+                        placeholder="PORT-SF-09"
+                        className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-mono w-32"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                        Bay Label *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={bayCode}
+                        onChange={(e) => setBayCode(e.target.value)}
+                        placeholder="Bay C1"
+                        className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-mono w-24"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                        Connector
+                      </label>
+                      <select
+                        value={connectorType}
+                        onChange={(e) =>
+                          setConnectorType(e.target.value as ConnectorType)
+                        }
+                        className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs"
                       >
-                        Cancel
-                      </button>
+                        {Object.values(ConnectorType).map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
                     </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                        AC / DC
+                      </label>
+                      <select
+                        value={chargingType}
+                        onChange={(e) =>
+                          setChargingType(e.target.value as ChargingCurrentType)
+                        }
+                        className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs"
+                      >
+                        <option value={ChargingCurrentType.DC}>DC Fast</option>
+                        <option value={ChargingCurrentType.AC}>AC Level 2</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                        Max kW *
+                      </label>
+                      <input
+                        type="number"
+                        required
+                        min={1}
+                        max={1000}
+                        step={0.5}
+                        value={maxPowerKw}
+                        onChange={(e) => setMaxPowerKw(Number(e.target.value))}
+                        className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-mono w-24"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                        Price $/kWh *
+                      </label>
+                      <input
+                        type="number"
+                        required
+                        min={0.01}
+                        max={20}
+                        step={0.01}
+                        value={chargerPricePerKwh}
+                        onChange={(e) =>
+                          setChargerPricePerKwh(Number(e.target.value))
+                        }
+                        className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-mono w-24"
+                      />
+                    </div>
+                    {!isEditingChargerHere && (
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                          Initial Status
+                        </label>
+                        <select
+                          value={initialChargerStatus}
+                          onChange={(e) =>
+                            setInitialChargerStatus(
+                              e.target.value as ChargerStatus
+                            )
+                          }
+                          className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs"
+                        >
+                          <option value={ChargerStatus.AVAILABLE}>
+                            Available
+                          </option>
+                          <option value={ChargerStatus.OUT_OF_SERVICE}>
+                            Out of Service
+                          </option>
+                        </select>
+                      </div>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold"
+                    >
+                      {isEditingChargerHere ? 'Update Port' : 'Save Port'}
+                    </button>
+                  </div>
+                </form>
+              )}
 
-                    <div className="flex flex-wrap items-end gap-3">
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                          Unique Port ID *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={portId}
-                          onChange={(e) => setPortId(e.target.value)}
-                          placeholder="PORT-SF-09"
-                          className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-mono w-32"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                          Bay Label *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={bayCode}
-                          onChange={(e) => setBayCode(e.target.value)}
-                          placeholder="Bay C1"
-                          className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-mono w-24"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                          Connector
-                        </label>
-                        <select
-                          value={connectorType}
-                          onChange={(e) =>
-                            setConnectorType(e.target.value as ConnectorType)
-                          }
-                          className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs"
-                        >
-                          {Object.values(ConnectorType).map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                          AC / DC
-                        </label>
-                        <select
-                          value={chargingType}
-                          onChange={(e) =>
-                            setChargingType(e.target.value as ChargingCurrentType)
-                          }
-                          className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs"
-                        >
-                          <option value={ChargingCurrentType.DC}>DC Fast</option>
-                          <option value={ChargingCurrentType.AC}>AC Level 2</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                          Max kW *
-                        </label>
-                        <input
-                          type="number"
-                          required
-                          min={1}
-                          max={1000}
-                          step={0.5}
-                          value={maxPowerKw}
-                          onChange={(e) => setMaxPowerKw(Number(e.target.value))}
-                          className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-mono w-24"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                          Price $/kWh *
-                        </label>
-                        <input
-                          type="number"
-                          required
-                          min={0.01}
-                          max={20}
-                          step={0.01}
-                          value={chargerPricePerKwh}
-                          onChange={(e) =>
-                            setChargerPricePerKwh(Number(e.target.value))
-                          }
-                          className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-mono w-24"
-                        />
-                      </div>
-                    </div>
-                  </form>
-                )}
-              </section>
-            );
-          })
-        )}
+              {station.chargers.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500">
+                  No charger ports registered at this station yet. Click{' '}
+                  <strong>Add Charger Port</strong> above to register one.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-100 text-xs font-medium text-slate-500">
+                        <th className="py-2.5 px-5">Port ID / Bay</th>
+                        <th className="py-2.5 px-4">Type & Power</th>
+                        <th className="py-2.5 px-4 text-right">Price/kWh</th>
+                        <th className="py-2.5 px-4">Status & Last Sync</th>
+                        <th className="py-2.5 px-4">Update Status</th>
+                        <th className="py-2.5 px-5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-sm">
+                      {station.chargers.map((charger) => {
+                        const isConfirmingDelete =
+                          confirmDeleteCharger?.stationId === station.id &&
+                          confirmDeleteCharger?.chargerId === charger.id;
+
+                        return (
+                          <React.Fragment key={charger.id}>
+                            <tr className="hover:bg-slate-50/70">
+                              <td className="py-3 px-5">
+                                <p className="font-mono text-xs font-bold text-navy-900">
+                                  {charger.portId}
+                                </p>
+                                <p className="text-[11px] text-slate-500">
+                                  {charger.bayCode}
+                                </p>
+                              </td>
+                              <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
+                                {charger.connectorType} ·{' '}
+                                <span className="font-semibold">
+                                  {charger.chargingType ?? 'DC'}
+                                </span>{' '}
+                                ·{' '}
+                                <span className="font-mono tabular-nums">
+                                  {charger.maxPowerKw} kW
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-right font-mono text-xs font-semibold text-navy-900 tabular-nums">
+                                ${(charger.pricePerKwh ?? station.pricePerKwh).toFixed(2)}
+                              </td>
+                              <td className="py-3 px-4">
+                                <ChargerStatusIndicator
+                                  status={charger.status}
+                                  isFlagged={charger.isFlagged}
+                                  compact
+                                />
+                                <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                                  {charger.iotOnline === false
+                                    ? `IoT Offline · Last known: ${formatEnUsTimestamp(
+                                        charger.lastStatusChangedAt
+                                      )}`
+                                    : `${charger.lastStatusSource} · ${formatEnUsTimestamp(
+                                        charger.lastStatusChangedAt
+                                      )}`}
+                                </p>
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex items-center gap-1.5">
+                                  <select
+                                    aria-label={`Status for ${station.name} ${charger.portId}`}
+                                    value={charger.status}
+                                    disabled={busy}
+                                    onChange={(e) =>
+                                      void handleManualStatusChange(
+                                        station.id,
+                                        charger.id,
+                                        e.target.value as ChargerStatus
+                                      )
+                                    }
+                                    className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-navy-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                  >
+                                    <option value={ChargerStatus.AVAILABLE}>
+                                      Available
+                                    </option>
+                                    <option value={ChargerStatus.RESERVED}>
+                                      Reserved
+                                    </option>
+                                    <option value={ChargerStatus.OCCUPIED}>
+                                      Occupied
+                                    </option>
+                                    <option value={ChargerStatus.OUT_OF_SERVICE}>
+                                      Out of Service
+                                    </option>
+                                  </select>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    title="Run Simulated IoT status sync"
+                                    onClick={() =>
+                                      void handleSimulatedIoTSync(
+                                        station.id,
+                                        charger,
+                                        false
+                                      )
+                                    }
+                                    className="h-8 px-2 rounded-lg border border-slate-200 hover:border-emerald-600 disabled:opacity-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1"
+                                  >
+                                    <Radio className="w-3 h-3 text-emerald-600" />
+                                    <span>IoT</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    title="Simulate IoT offline (preserve last known status & timestamp)"
+                                    onClick={() =>
+                                      void handleSimulatedIoTSync(
+                                        station.id,
+                                        charger,
+                                        true
+                                      )
+                                    }
+                                    className="h-8 px-2 rounded-lg border border-slate-200 hover:border-amber-600 disabled:opacity-50 text-[11px] font-semibold text-slate-600 inline-flex items-center gap-1"
+                                  >
+                                    <WifiOff className="w-3 h-3 text-amber-600" />
+                                  </button>
+                                </div>
+                              </td>
+                              <td className="py-3 px-5 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openEditChargerForm(station.id, charger)
+                                    }
+                                    aria-label={`Edit ${charger.portId}`}
+                                    className="p-1.5 rounded-lg border border-slate-200 hover:border-navy-900 text-slate-600 hover:text-navy-900"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setConfirmDeleteCharger(
+                                        isConfirmingDelete
+                                          ? null
+                                          : {
+                                              stationId: station.id,
+                                              chargerId: charger.id,
+                                            }
+                                      )
+                                    }
+                                    aria-label={`Delete ${charger.portId}`}
+                                    className="p-1.5 rounded-lg border border-slate-200 hover:border-red-300 text-red-600 hover:bg-red-50"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                            {isConfirmingDelete && (
+                              <tr className="bg-red-50/70">
+                                <td colSpan={6} className="px-5 py-2.5 text-xs">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-red-900">
+                                      Delete charger port{' '}
+                                      <strong>{charger.portId}</strong>?
+                                      Historical records remain preserved.
+                                    </span>
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setConfirmDeleteCharger(null)
+                                        }
+                                        className="px-2.5 py-1 rounded bg-white border border-slate-300 text-slate-700 font-semibold"
+                                      >
+                                        Cancel
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          void handleDeleteCharger(
+                                            station.id,
+                                            charger.id,
+                                            charger.portId
+                                          )
+                                        }
+                                        className="px-3 py-1 rounded bg-red-600 disabled:opacity-50 text-white font-semibold"
+                                      >
+                                        Confirm Remove
+                                      </button>
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          );
+        })}
       </div>
     </div>
   );
