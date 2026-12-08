@@ -78,6 +78,8 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
   } = useAppState();
 
   const [filterTab, setFilterTab] = useState<'upcoming' | 'history'>('upcoming');
+  const [bookingSearch, setBookingSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<ReservationStatus | 'all'>('all');
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [simulateVoidFailure, setSimulateVoidFailure] = useState(false);
   const [simulateIoTFault, setSimulateIoTFault] = useState(false);
@@ -122,7 +124,26 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
 
   const visibleList =
     filterTab === 'upcoming' ? upcomingBookings : historyBookings;
+  const filteredVisibleList = useMemo(() => {
+  const query = bookingSearch.trim().toLowerCase();
 
+  return visibleList.filter((reservation) => {
+    const station = stations.find(
+      (item) => item.id === reservation.stationId
+    );
+    const stationName =
+      station?.name ?? reservation.stationNameSnapshot ?? 'Charging Station';
+
+    const matchesSearch =
+      stationName.toLowerCase().includes(query) ||
+      reservation.confirmationCode.toLowerCase().includes(query);
+
+    const matchesStatus =
+      statusFilter === 'all' || reservation.status === statusFilter;
+
+    return matchesSearch && matchesStatus;
+  });
+}, [visibleList, stations, bookingSearch, statusFilter]);
   const handleCheckIn = async (reservationId: string) => {
     if (busy) return;
     setActionFeedback(null);
@@ -289,8 +310,59 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
           <span>{actionFeedback.message}</span>
         </div>
       )}
+      <div className="space-y-3">
+  <label className="block">
+    <span className="sr-only">Search station or booking ID</span>
+    <input
+      type="search"
+      value={bookingSearch}
+      onChange={(event) => setBookingSearch(event.target.value)}
+      placeholder="Search station or booking ID..."
+      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm"
+    />
+  </label>
 
-      {visibleList.length === 0 ? (
+  <div className="flex flex-col-reverse gap-2 sm:flex-row">
+    <button
+      type="button"
+      onClick={() => {
+        setBookingSearch('');
+        setStatusFilter('all');
+      }}
+      className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold"
+    >
+      Reset Filters
+    </button>
+
+    <label className="flex-1">
+      <span className="sr-only">Filter by reservation status</span>
+      <select
+        value={statusFilter}
+        onChange={(event) =>
+          setStatusFilter(event.target.value as ReservationStatus | 'all')
+        }
+        className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-4 text-sm"
+      >
+        <option value="all">All statuses</option>
+        <option value={ReservationStatus.RESERVED}>Reserved</option>
+        <option value={ReservationStatus.ACTIVE}>Active</option>
+        <option value={ReservationStatus.COMPLETED}>Completed</option>
+        <option value={ReservationStatus.CANCELLED}>Cancelled</option>
+        <option value={ReservationStatus.NO_SHOW}>No-show</option>
+      </select>
+    </label>
+  </div>
+</div>
+     {filteredVisibleList.length === 0 && visibleList.length > 0 ? (
+  <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+    <h2 className="font-display text-base font-semibold text-navy-900">
+      No matching reservations
+    </h2>
+    <p className="mt-1 text-sm text-slate-600">
+      Try another search or reset your filters.
+    </p>
+  </div>
+) : visibleList.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center">
           <CalendarCheck className="w-8 h-8 text-slate-400 mx-auto mb-3" />
           <h2 className="font-display text-base font-semibold text-navy-900">
@@ -315,7 +387,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {visibleList.map((res) => {
+          {filteredVisibleList.map((res) => {
             const station = stations.find((s) => s.id === res.stationId);
             const charger = station?.chargers.find((c) => c.id === res.chargerId);
             const vehicle = vehicles.find((v) => v.id === res.vehicleId);
