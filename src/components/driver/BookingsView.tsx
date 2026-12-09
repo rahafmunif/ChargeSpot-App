@@ -424,7 +424,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
                     <ReservationStatusIndicator status={res.status} />
                   </div>
 
-                  {res.faultNotice && (
+                  {res.status === ReservationStatus.RESERVED && res.faultNotice && (
                     <div className="mt-3 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
                       <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                       <span>{res.faultNotice}</span>
