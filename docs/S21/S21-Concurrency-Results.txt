@@ -1,0 +1,7 @@
+Two connections established
+Driver 1: Booking accepted
+Overlap protection: PASS
+Concurrent locking: PASS
+Driver 2: Booking accepted after release
+S21 CONCURRENCY TEST: PASS
+Database transactions closed
