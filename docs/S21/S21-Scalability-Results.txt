@@ -1,0 +1,18 @@
+{"reservations":100,"sessions":100,"totalRecords":200,"revenueUsd":400,"executionTimeMs":12.75,"heapChangeMB":0.19,"result":"PASS"}
+{"reservations":1000,"sessions":1000,"totalRecords":2000,"revenueUsd":4000,"executionTimeMs":2.6,"heapChangeMB":1.01,"result":"PASS"}
+{"reservations":5000,"sessions":5000,"totalRecords":10000,"revenueUsd":20000,"executionTimeMs":7.54,"heapChangeMB":2.74,"result":"PASS"}
+{"reservations":10000,"sessions":10000,"totalRecords":20000,"revenueUsd":40000,"executionTimeMs":12.85,"heapChangeMB":5.63,"result":"PASS"}
+{"reservations":50000,"sessions":50000,"totalRecords":100000,"revenueUsd":200000,"executionTimeMs":70.91,"heapChangeMB":12.88,"result":"PASS"}
+[32mظ£¤ S21: Reporting scalability - 100 records [90m(14.1934ms)[39m[39m
+[32mظ£¤ S21: Reporting scalability - 1000 records [90m(4.3786ms)[39m[39m
+[32mظ£¤ S21: Reporting scalability - 5000 records [90m(15.9377ms)[39m[39m
+[32mظ£¤ S21: Reporting scalability - 10000 records [90m(36.4821ms)[39m[39m
+[32mظ£¤ S21: Reporting scalability - 50000 records [90m(151.0765ms)[39m[39m
+[34mظ╣ tests 5[39m
+[34mظ╣ suites 0[39m
+[34mظ╣ pass 5[39m
+[34mظ╣ fail 0[39m
+[34mظ╣ cancelled 0[39m
+[34mظ╣ skipped 0[39m
+[34mظ╣ todo 0[39m
+[34mظ╣ duration_ms 360.6445[39m
