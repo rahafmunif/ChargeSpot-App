@@ -2439,3 +2439,58 @@ export async function sbRetrySessionPayment(
     };
   }
 }
+
+
+export async function sbUpdateOwnProfile(
+  fullName: string,
+  phone: string
+): Promise<DataResult<UserAccount>> {
+  try {
+    const client = requireClient();
+
+    const { data: authData, error: authError } =
+      await client.auth.getUser();
+
+    if (authError || !authData.user) {
+      return { ok: false, error: 'Please sign in again.' };
+    }
+
+    const name = fullName.trim();
+    const mobile = phone.trim();
+
+    if (!name) {
+      return { ok: false, error: 'Full name is required.' };
+    }
+
+    if (!/^\+?[0-9]{8,15}$/.test(mobile)) {
+      return { ok: false, error: 'Invalid phone number.' };
+    }
+
+    const { data, error } = await client
+      .from(SUPABASE_TABLES.PROFILES)
+      .update({
+        full_name: name,
+        phone: mobile,
+      })
+      .eq('id', authData.user.id)
+      .select('id, email, full_name, phone, role, status, is_demo_seed, created_at')
+      .single();
+
+    if (error || !data) {
+      return {
+        ok: false,
+        error: formatSupabaseError(error, 'Failed to update profile.'),
+      };
+    }
+
+    return {
+      ok: true,
+      data: mapProfile(data as DbProfileRow),
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'Failed to update profile.',
+    };
+  }
+}
