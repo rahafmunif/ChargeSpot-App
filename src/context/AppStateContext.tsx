@@ -1360,7 +1360,49 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({
     }
     setCurrentUserId(null);
   };
+  // S23 - Automatic logout after inactivity
+  const signOutRef = useRef(signOut);
 
+  useEffect(() => {
+    signOutRef.current = signOut;
+  });
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+
+    const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+    let lastActivity = Date.now();
+
+    const resetTimer = () => {
+      lastActivity = Date.now();
+    };
+
+    const events = [
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'touchstart',
+      'scroll',
+    ];
+
+    events.forEach((event) =>
+      window.addEventListener(event, resetTimer)
+    );
+
+    const timer = window.setInterval(() => {
+      if (Date.now() - lastActivity >= IDLE_TIMEOUT_MS) {
+        window.clearInterval(timer);
+        void signOutRef.current();
+      }
+    }, 1000);
+
+    return () => {
+      window.clearInterval(timer);
+      events.forEach((event) =>
+        window.removeEventListener(event, resetTimer)
+      );
+    };
+  }, [currentUser?.id]);
   // --- Vehicles (UC03) ---
 
   const validateVehicleInput = (input: {
