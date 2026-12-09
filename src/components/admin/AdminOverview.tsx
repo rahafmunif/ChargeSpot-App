@@ -53,7 +53,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <p className="text-xs font-medium text-slate-500">
-            Collected Revenue (Completed & Paid)
+            All-Time Collected Revenue (Completed & Paid)
           </p>
           <p className="font-mono text-2xl font-bold text-navy-900 tabular-nums mt-2">
             $
@@ -70,7 +70,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <p className="text-xs font-medium text-slate-500">
-            Active Sessions & Reservations
+            Live Sessions & All-Time Reservations
           </p>
           <p className="font-mono text-2xl font-bold text-navy-900 tabular-nums mt-2">
             {metrics.activeSessionCount} active · {metrics.totalReservations} bookings
@@ -129,7 +129,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
                 Reservation, Cancellation & No-Show Trends
               </h2>
               <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                Computed from {trendSummary.totalReservations} stored
+                Last 30 days: {trendSummary.totalReservations} stored
                 reservations (Cancel rate: {trendSummary.cancellationRatePct}% ·
                 No-show rate: {trendSummary.noShowRatePct}%)
               </p>
