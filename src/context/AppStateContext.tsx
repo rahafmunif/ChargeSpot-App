@@ -302,6 +302,42 @@ interface AppStateContextValue {
 
 const AppStateContext = createContext<AppStateContextValue | undefined>(undefined);
 
+// S23: track inactivity per login session, not just per account.
+// The JWT payload is used only as a storage identifier, never for authorization.
+function idleSessionKey(session: { access_token: string; user: { id: string; last_sign_in_at?: string } } | null | undefined): string | null {
+  if (!session) return null;
+  try {
+    const payload = session.access_token.split('.')[1];
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(base64));
+    if (typeof claims.session_id === 'string' && claims.session_id) {
+      return `chargespot_idle_v2_${session.user.id}_${claims.session_id}`;
+    }
+  } catch {
+    // Fall back to the login timestamp for older tokens.
+  }
+  return `chargespot_idle_v2_${session.user.id}_${session.user.last_sign_in_at ?? 'legacy'}`;
+}
+
+function readIdleActivity(key: string): number | null {
+  try {
+    const value = Number(localStorage.getItem(key));
+    return Number.isFinite(value) && value > 0 && value <= Date.now() ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeIdleActivity(key: string, value: number): void {
+  try { localStorage.setItem(key, String(value)); } catch { /* Storage unavailable. */ }
+}
+
+function clearIdleActivity(key: string | null): void {
+  if (!key) return;
+  try { localStorage.removeItem(key); } catch { /* Storage unavailable. */ }
+}
+
+
 function isOverlappingInterval(
   startA: number,
   endA: number,
@@ -486,6 +522,14 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({
   const [authLoading, setAuthLoading] = useState<boolean>(supabaseConnected);
   const [authSessionError, setAuthSessionError] = useState<string | null>(null);
   const authSyncSeqRef = useRef(0);
+  const signingInRef = useRef(false);
+  const signingOutRef = useRef(false);
+  const idleSessionKeyRef = useRef<string | null>(null);
+  const [idleAuthKey, setIdleAuthKey] = useState<string | null>(null);
+  const updateIdleAuthKey = useCallback((key: string | null) => {
+    idleSessionKeyRef.current = key;
+    setIdleAuthKey(key);
+  }, []);
   const clearAuthSessionError = useCallback(() => setAuthSessionError(null), []);
 
   const [dataLoading, setDataLoading] = useState<boolean>(false);
@@ -784,7 +828,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({
     const initSession = async () => {
       try {
         const { data, error } = await client.auth.getSession();
-        if (!isMounted) return;
+        if (!isMounted || signingInRef.current || signingOutRef.current) return;
         if (error) {
           setAuthSessionError(error.message);
           setSupabaseProfile(null);
@@ -795,6 +839,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({
           data.session?.user?.id && data.session?.access_token
             ? data.session.user.id
             : null;
+        updateIdleAuthKey(idleSessionKey(data.session));
         await syncSupabaseUser(activeUserId);
       } catch (err) {
         if (!isMounted) return;
@@ -813,15 +858,19 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({
     } = client.auth.onAuthStateChange((event, session) => {
       if (!isMounted) return;
       if (event === 'SIGNED_OUT') {
+        clearIdleActivity(idleSessionKeyRef.current);
+        updateIdleAuthKey(null);
         authSyncSeqRef.current += 1;
         setSupabaseProfile(null);
         setAuthLoading(false);
         return;
       }
+      if (signingInRef.current || signingOutRef.current) return;
+      updateIdleAuthKey(idleSessionKey(session));
       const activeUserId =
         session?.user?.id && session?.access_token ? session.user.id : null;
       queueMicrotask(() => {
-        if (isMounted) {
+        if (isMounted && !signingInRef.current && !signingOutRef.current) {
           void syncSupabaseUser(activeUserId);
         }
       });
@@ -831,7 +880,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [supabaseConnected, syncSupabaseUser]);
+  }, [supabaseConnected, syncSupabaseUser, updateIdleAuthKey]);
 
   // Automatically hydrate operational data whenever authenticated profile changes
   useEffect(() => {
@@ -1143,77 +1192,91 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({
     email: string,
     password = ''
   ): Promise<{ ok: boolean; error?: string }> => {
-    const normalized = email.trim().toLowerCase();
+    if (signingInRef.current || signingOutRef.current) {
+      return { ok: false, error: 'Please wait for the current authentication operation.' };
+    }
+    signingInRef.current = true;
+    authSyncSeqRef.current += 1;
+    try {
+      const normalized = email.trim().toLowerCase();
 
-    if (supabaseConnected && supabase) {
-      if (!normalized.includes('@')) {
-        return { ok: false, error: 'Please enter a valid email address.' };
+      if (supabaseConnected && supabase) {
+        if (!normalized.includes('@')) {
+          return { ok: false, error: 'Please enter a valid email address.' };
+        }
+        if (!password) {
+          return { ok: false, error: 'Please enter your password.' };
+        }
+
+        setAuthSessionError(null);
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: normalized,
+          password,
+        });
+
+        if (error) {
+          return { ok: false, error: error.message };
+        }
+
+        if (!data.user || !data.session) {
+          return {
+            ok: false,
+            error: 'Authentication failed: no user session returned.',
+          };
+        }
+
+        const profileRes = await fetchSupabaseProfile(data.user.id);
+        if (!profileRes.profile) {
+          authSyncSeqRef.current += 1;
+          await supabase.auth.signOut();
+          setSupabaseProfile(null);
+          const msg =
+            profileRes.error ??
+            'No profile found in public.profiles for this account.';
+          setAuthSessionError(msg);
+          return { ok: false, error: msg };
+        }
+
+        if (profileRes.profile.status === AccountStatus.SUSPENDED) {
+          authSyncSeqRef.current += 1;
+          await supabase.auth.signOut();
+          setSupabaseProfile(null);
+          const msg =
+            'This account is currently suspended. Contact a System Administrator.';
+          setAuthSessionError(msg);
+          return { ok: false, error: msg };
+        }
+        const key = idleSessionKey(data.session);
+        if (key) writeIdleActivity(key, Date.now());
+        updateIdleAuthKey(key);
+        authSyncSeqRef.current += 1;
+        setSupabaseProfile(profileRes.profile);
+        setAuthSessionError(null);
+        setAuthLoading(false);
+        return { ok: true };
       }
-      if (!password) {
-        return { ok: false, error: 'Please enter your password.' };
-      }
 
-      setAuthSessionError(null);
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: normalized,
-        password,
-      });
-
-      if (error) {
-        return { ok: false, error: error.message };
-      }
-
-      if (!data.user) {
+      const matched = users.find((u) => u.email.toLowerCase() === normalized);
+      if (!matched) {
         return {
           ok: false,
-          error: 'Authentication failed: no user session returned.',
+          error:
+            'No account found for that email. Try one of the sample accounts or register as a new driver.',
         };
       }
-
-      const profileRes = await fetchSupabaseProfile(data.user.id);
-      if (!profileRes.profile) {
-        authSyncSeqRef.current += 1;
-        await supabase.auth.signOut();
-        setSupabaseProfile(null);
-        const msg =
-          profileRes.error ??
-          'No profile found in public.profiles for this account.';
-        setAuthSessionError(msg);
-        return { ok: false, error: msg };
+      if (matched.status === AccountStatus.SUSPENDED) {
+        return {
+          ok: false,
+          error: 'This account is currently suspended. Contact a System Admin.',
+        };
       }
-
-      if (profileRes.profile.status === AccountStatus.SUSPENDED) {
-        authSyncSeqRef.current += 1;
-        await supabase.auth.signOut();
-        setSupabaseProfile(null);
-        const msg =
-          'This account is currently suspended. Contact a System Administrator.';
-        setAuthSessionError(msg);
-        return { ok: false, error: msg };
-      }
-
-      authSyncSeqRef.current += 1;
-      setSupabaseProfile(profileRes.profile);
-      setAuthSessionError(null);
+      writeIdleActivity(`chargespot_idle_v2_demo_${matched.id}`, Date.now());
+      setCurrentUserId(matched.id);
       return { ok: true };
+    } finally {
+      signingInRef.current = false;
+      setAuthLoading(false);
     }
-
-    const matched = users.find((u) => u.email.toLowerCase() === normalized);
-    if (!matched) {
-      return {
-        ok: false,
-        error:
-          'No account found for that email. Try one of the sample accounts or register as a new driver.',
-      };
-    }
-    if (matched.status === AccountStatus.SUSPENDED) {
-      return {
-        ok: false,
-        error: 'This account is currently suspended. Contact a System Admin.',
-      };
-    }
-    setCurrentUserId(matched.id);
-    return { ok: true };
   };
 
   const registerDriver = async (input: {
@@ -1299,6 +1362,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({
               'This account is currently suspended. Contact a System Administrator.',
           };
         }
+        const key = idleSessionKey(data.session);
+        if (key) writeIdleActivity(key, Date.now());
+        updateIdleAuthKey(key);
         authSyncSeqRef.current += 1;
         setSupabaseProfile(profileRes.profile);
         setAuthSessionError(null);
@@ -1349,17 +1415,109 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  const signOut = async () => {
-    if (supabaseConnected && supabase) {
-      authSyncSeqRef.current += 1;
-      await supabase.auth.signOut();
-      setSupabaseProfile(null);
-      setAuthSessionError(null);
-      clearOperationalState();
-      return;
+  const signOut = async (scope: 'global' | 'local' = 'global') => {
+    if (signingOutRef.current || signingInRef.current) return;
+    signingOutRef.current = true;
+    const key = supabaseConnected
+      ? idleSessionKeyRef.current
+      : currentUser?.id ? `chargespot_idle_v2_demo_${currentUser.id}` : null;
+    try {
+      if (supabaseConnected && supabase) {
+        authSyncSeqRef.current += 1;
+        const { error } = await supabase.auth.signOut({ scope });
+        if (error) {
+          setAuthSessionError(error.message);
+          return;
+        }
+        clearIdleActivity(key);
+        updateIdleAuthKey(null);
+        setSupabaseProfile(null);
+        setAuthSessionError(null);
+        clearOperationalState();
+        return;
+      }
+      clearIdleActivity(key);
+      setCurrentUserId(null);
+    } catch (error) {
+      setAuthSessionError(error instanceof Error ? error.message : 'Failed to sign out.');
+    } finally {
+      signingOutRef.current = false;
     }
-    setCurrentUserId(null);
   };
+
+  // S23 - Automatic logout after inactivity (temporary 30-second test).
+  const signOutRef = useRef(signOut);
+  useEffect(() => {
+    signOutRef.current = signOut;
+  });
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    const storageKey = supabaseConnected
+      ? idleAuthKey
+      : `chargespot_idle_v2_demo_${currentUser.id}`;
+    if (!storageKey) return;
+
+    const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+    let lastActivity = readIdleActivity(storageKey) ?? Date.now();
+    let checking = false;
+    let disposed = false;
+    writeIdleActivity(storageKey, lastActivity);
+
+    const isCurrent = () => !disposed && !signingInRef.current &&
+      !signingOutRef.current && (!supabaseConnected || idleSessionKeyRef.current === storageKey);
+
+    const refreshActivity = () => {
+      const saved = readIdleActivity(storageKey);
+      if (saved !== null) lastActivity = Math.max(lastActivity, saved);
+    };
+
+    const resetTimer = () => {
+      if (!isCurrent()) return;
+      refreshActivity();
+      if (Date.now() - lastActivity >= IDLE_TIMEOUT_MS) return;
+      lastActivity = Date.now();
+      writeIdleActivity(storageKey, lastActivity);
+    };
+
+    const checkTimeout = async () => {
+      if (!isCurrent() || checking) return;
+      refreshActivity();
+      if (Date.now() - lastActivity < IDLE_TIMEOUT_MS) return;
+      checking = true;
+      try {
+        if (supabaseConnected && supabase) {
+          const { data, error } = await supabase.auth.getSession();
+          if (error || idleSessionKey(data.session) !== storageKey) return;
+        }
+        if (!isCurrent()) return;
+        refreshActivity();
+        if (Date.now() - lastActivity >= IDLE_TIMEOUT_MS) {
+          await signOutRef.current('local');
+        }
+      } catch (error) {
+        console.warn('Idle session check failed:', error);
+      } finally {
+        checking = false;
+      }
+    };
+
+    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((event) => window.addEventListener(event, resetTimer, true));
+    const timer = window.setInterval(() => { void checkTimeout(); }, 1000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void checkTimeout();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    void checkTimeout();
+
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      events.forEach((event) => window.removeEventListener(event, resetTimer, true));
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [currentUser?.id, supabaseConnected, idleAuthKey]);
 
   // --- Vehicles (UC03) ---
 
