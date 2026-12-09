@@ -185,7 +185,7 @@ export function computeReservationTrends(params: {
   const scoped = reservations.filter((r) => {
     if (stationId !== 'ALL' && r.stationId !== stationId) return false;
     const t = new Date(r.startTime).getTime();
-    return Number.isFinite(t) && t >= window.startMs && t <= window.endMs + 24 * 3600_000;
+    return Number.isFinite(t) && t >= window.startMs && t <= window.endMs;
   });
 
   const bucketCount = period === 'daily' ? 8 : period === 'weekly' ? 7 : 10;
@@ -348,7 +348,7 @@ export function computeUsageRevenueReport(params: {
     const stationReservations = reservations.filter((r) => {
       if (r.stationId !== st.id) return false;
       const t = new Date(r.startTime).getTime();
-      return Number.isFinite(t) && t >= window.startMs && t <= window.endMs + 24 * 3600_000;
+      return Number.isFinite(t) && t >= window.startMs && t <= window.endMs;
     });
 
     let stationChargingSeconds = 0;
@@ -442,6 +442,40 @@ export function computeUsageRevenueReport(params: {
       revenueUsd,
     };
   });
+
+  // Preserve historical financial/reservation records without inventing live ports.
+  if (stationFilter === 'ALL') {
+    const currentIds = new Set(stations.map((st) => st.id));
+    const inPeriod = (value: string) => {
+      const t = new Date(value).getTime();
+      return Number.isFinite(t) && t >= window.startMs && t <= window.endMs;
+    };
+    const historicalSessions = sessions.filter(
+      (s) => !currentIds.has(s.stationId) && inPeriod(s.startedAt)
+    );
+    const historicalReservations = reservations.filter(
+      (r) => !currentIds.has(r.stationId) && inPeriod(r.startTime)
+    );
+    const paid = historicalSessions.filter(isSessionPaidCompleted);
+    if (historicalSessions.length || historicalReservations.length) {
+      rows.push({
+        stationId: '__historical_removed_stations__',
+        stationName: 'Historical / Removed Stations',
+        bays: 0, availableNow: 0, reservedNow: 0, occupiedNow: 0, outOfServiceNow: 0,
+        sessionsCount: paid.length,
+        missingEnergySessionsCount: historicalSessions.filter(
+          (s) => s.status === SessionStatus.FLAGGED_MISSING_ENERGY
+        ).length,
+        reservationsCount: historicalReservations.length,
+        cancellationsCount: historicalReservations.filter((r) => r.status === ReservationStatus.CANCELLED).length,
+        noShowsCount: historicalReservations.filter((r) => r.status === ReservationStatus.NO_SHOW).length,
+        energyDeliveredKwh: Number(paid.reduce((sum, s) => sum + (s.energyDeliveredKwh ?? 0), 0).toFixed(2)),
+        chargingSeconds: 0,
+        utilizationPct: null,
+        revenueUsd: Number(paid.reduce((sum, s) => sum + s.totalCost, 0).toFixed(2)),
+      });
+    }
+  }
 
   const totalSessions = rows.reduce((s, r) => s + r.sessionsCount, 0);
   const totalReservations = rows.reduce((s, r) => s + r.reservationsCount, 0);

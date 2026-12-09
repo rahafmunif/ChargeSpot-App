@@ -35,6 +35,11 @@ export const ReportsAnalyticsView: React.FC = () => {
   >('revenue');
   const [hoveredTrendKey, setHoveredTrendKey] = useState<string | null>(null);
 
+  // Use one time boundary and station scope for the period summary and trends.
+  const reportNowMs = useMemo(
+    () => Date.now(),
+    [stations, reservations, sessions, period, stationFilter]
+  );
   const report = useMemo(
     () =>
       computeUsageRevenueReport({
@@ -43,8 +48,9 @@ export const ReportsAnalyticsView: React.FC = () => {
         sessions,
         period,
         stationFilter,
+        nowMs: reportNowMs,
       }),
-    [stations, reservations, sessions, period, stationFilter]
+    [stations, reservations, sessions, period, stationFilter, reportNowMs]
   );
 
   const trends = useMemo(
@@ -53,8 +59,9 @@ export const ReportsAnalyticsView: React.FC = () => {
         reservations,
         period,
         stationId: stationFilter,
+        nowMs: reportNowMs,
       }),
-    [reservations, period, stationFilter]
+    [reservations, period, stationFilter, reportNowMs]
   );
 
   const analysis = useMemo(
@@ -66,8 +73,9 @@ export const ReportsAnalyticsView: React.FC = () => {
         selectedEntityIds,
         period,
         sortBy: analysisSort,
+        nowMs: reportNowMs,
       }),
-    [stations, sessions, analysisLevel, selectedEntityIds, period, analysisSort]
+    [stations, sessions, analysisLevel, selectedEntityIds, period, analysisSort, reportNowMs]
   );
 
   const allChargersList = useMemo(
@@ -282,7 +290,13 @@ export const ReportsAnalyticsView: React.FC = () => {
         ))}
       </div>
 
-      {/* Period Summary KPIs (Consistent across Dashboard, Tables, Exports) */}
+      <p className="text-xs text-slate-500">
+        Period summary: selected date range and station filter. Entity rankings use
+        their own entity selection (all stations or ports when none are selected).
+        Reservation counts use scheduled start times within the selected period. All Stations includes historical records without a current station; live utilization and entity rankings exclude them.
+      </p>
+
+      {/* Period Summary KPIs */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <p className="text-xs text-slate-500">
@@ -341,8 +355,8 @@ export const ReportsAnalyticsView: React.FC = () => {
                 Station Usage & Collected Revenue Ledger
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Excludes cancelled/no-show reservations, pre-auth holds, and
-                session fees
+                Revenue includes completed paid sessions only. Historical records are
+                listed separately when All Stations is selected.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -478,7 +492,7 @@ export const ReportsAnalyticsView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {report.rows.map((r) => (
+                  {report.rows.filter((r) => r.stationId !== '__historical_removed_stations__').map((r) => (
                     <tr key={r.stationId} className="hover:bg-slate-50/70">
                       <td className="py-3 px-6 font-semibold text-navy-900">
                         {r.stationName}
