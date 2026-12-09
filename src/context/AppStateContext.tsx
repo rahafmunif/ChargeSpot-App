@@ -101,6 +101,7 @@ import {
   sbUpdateChargerStatus,
   sbUpdateFlagMaintenanceNote,
   sbUpdateProfileRole,
+  sbUpdateOwnProfile,
   sbUpdateStation,
   sbUpdateVehicle,
 } from '../services/supabaseDataService';
@@ -285,6 +286,10 @@ interface AppStateContextValue {
   updateUserRole: (
     userId: string,
     role: UserRole
+  ) => Promise<ActionResult<UserAccount>>;
+    updateOwnProfile: (
+    fullName: string,
+    phone: string
   ) => Promise<ActionResult<UserAccount>>;
 
   // Backup & Recovery
@@ -3139,6 +3144,57 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({
     return { ok: true, data: res.data };
   };
 
+
+  const updateOwnProfile = async (
+    fullName: string,
+    phone: string
+  ): Promise<ActionResult<UserAccount>> => {
+    if (!currentUser) {
+      return { ok: false, error: 'Please sign in first.' };
+    }
+
+    const name = fullName.trim();
+    const mobile = phone.trim();
+
+    if (!name) {
+      return { ok: false, error: 'Full name is required.' };
+    }
+
+    if (!/^\+?[0-9]{8,15}$/.test(mobile)) {
+      return { ok: false, error: 'Invalid phone number.' };
+    }
+
+    if (supabaseConnected) {
+      const res = await sbUpdateOwnProfile(name, mobile);
+
+      if (!res.ok || !res.data) {
+        return {
+          ok: false,
+          error: res.error ?? 'Failed to update profile.',
+        };
+      }
+
+      setSupabaseProfile(res.data);
+      await refreshOperationalData();
+      return { ok: true, data: res.data };
+    }
+
+    const updatedUser = {
+      ...currentUser,
+      fullName: name,
+      phone: mobile,
+    };
+
+    setUsers((previous) =>
+      previous.map((user) =>
+        user.id === currentUser.id ? updatedUser : user
+      )
+    );
+
+    return { ok: true, data: updatedUser };
+  };
+
+
   // --- Backup & Recovery ---
 
   const createManualBackup = (): BackupSnapshot => {
@@ -3291,6 +3347,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({
         resolveFlagAndRestoreCharger,
         toggleUserAccountStatus,
         updateUserRole,
+        updateOwnProfile,
         createManualBackup,
         restoreFromBackupSnapshot,
         importAndValidateBackupJson,

@@ -26,6 +26,7 @@ export const DriverProfileView: React.FC = () => {
     addPaymentMethod,
     deletePaymentMethod,
     setDefaultPaymentMethod,
+    updateOwnProfile,
     switchRole,
     signOut,
   } = useAppState();
@@ -41,6 +42,12 @@ export const DriverProfileView: React.FC = () => {
     [paymentMethods, currentUser]
   );
 
+   // Edit profile form state
+  const [showEditProfile, setShowEditProfile] = useState(false);
+  const [profileName, setProfileName] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
   // Add / Edit vehicle form state
   const [showAddVehicle, setShowAddVehicle] = useState(false);
   const [editingVehicleId, setEditingVehicleId] = useState<string | null>(null);
@@ -65,6 +72,46 @@ export const DriverProfileView: React.FC = () => {
   );
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+
+  const openEditProfile = () => {
+    setProfileName(currentUser?.fullName ?? '');
+    setProfilePhone(currentUser?.phone ?? '');
+    setProfileError(null);
+    setProfileSuccess(null);
+    setShowEditProfile(true);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+
+    setProfileError(null);
+    setProfileSuccess(null);
+    setBusy(true);
+
+    try {
+      const result = await updateOwnProfile(
+        profileName,
+        profilePhone
+      );
+
+      if (!result.ok) {
+        setProfileError(result.error ?? 'Failed to update profile.');
+        return;
+      }
+
+      setShowEditProfile(false);
+      setProfileSuccess('Profile updated successfully.');
+    } catch (e) {
+      setProfileError(
+        e instanceof Error ? e.message : 'Failed to update profile.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
 
   const resetVehicleForm = () => {
     setMake('');
@@ -231,6 +278,17 @@ export const DriverProfileView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+
+          <button
+            type="button"
+            onClick={openEditProfile}
+            disabled={busy || !currentUser}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 min-h-[40px]"
+          >
+            <Edit3 className="w-4 h-4" />
+            <span>Edit Profile</span>
+          </button>
+
           {!supabaseConnected && (
             <button
               type="button"
@@ -251,6 +309,91 @@ export const DriverProfileView: React.FC = () => {
           </button>
         </div>
       </section>
+
+
+      {profileSuccess && (
+        <div
+          role="status"
+          className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800"
+        >
+          {profileSuccess}
+        </div>
+      )}
+
+      {showEditProfile && (
+        <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+          <h2 className="font-display text-lg font-bold text-navy-900">
+            Edit Profile
+          </h2>
+
+          <form
+            onSubmit={(e) => void handleSaveProfile(e)}
+            className="space-y-4"
+          >
+            {profileError && (
+              <div
+                role="alert"
+                className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-800"
+              >
+                {profileError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="space-y-1">
+                <span className="text-sm font-medium">
+                  Full Name
+                </span>
+                <input
+                  type="text"
+                  required
+                  disabled={busy}
+                  value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-sm font-medium">
+                  Phone Number
+                </span>
+                <input
+                  type="tel"
+                  required
+                  disabled={busy}
+                  value={profilePhone}
+                  onChange={(e) => setProfilePhone(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300"
+                />
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setShowEditProfile(false);
+                  setProfileError(null);
+                }}
+                className="px-4 py-2 text-sm text-slate-600"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50"
+              >
+                {busy ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* Vehicle Garage */}
