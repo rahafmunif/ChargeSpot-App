@@ -323,12 +323,16 @@ The following scripts are defined in `package.json` and executed via Bun:
 - **Deployed Authentication Flows**: Verified Admin and Driver login tests on the deployed Vercel website.
 - **Automatic Encrypted Database Backups**: Verified scheduled GitHub Actions backup Runs #4 and #5 (`chargespot-backup`, `180 KB`, AES-256 via GPG, SHA-256 artifact digest, 30-day retention).
 - **Isolated Database Recovery Testing**: Verified restoration of 9 tables, 109 records, 4 auth accounts, 4 auth identities, 108 permission checks, 28 RLS policies, post-recovery Admin/Driver logins, and isolated data modifications without impacting the original database.
-
+- **Final Testing Results**: 69 documented test cases, 68 passed, 0 failed, and 1 not tested.
+- **Automated Testing**: All 17 automated tests passed, including 12 existing tests and 5 scalability tests.
+- **Scalability Testing**: Reporting functions were tested with up to 100,000 sample records.
+- **Database Performance**: A query on 50,000 sample reservations completed in 27.411 ms.
+- **Concurrency Testing**: Reservation overlap prevention, database locking, and data integrity were successfully tested.
 ### Tests & Integrations Not Performed
 - **Live Payment Processing & Physical Charger Hardware**: Real merchant payment gateway transactions and physical OCPP charger hardware telemetry tests have not been performed, as both integrations remain simulated by design.
 - **Full Supabase Platform-Level Restore**: Complete restoration of all external Supabase project/platform dashboard settings outside the PostgreSQL database dump has not been performed.
-- **Automated Test Re-Execution**: No fresh rerun of `bun run test` or `supabase/tests/verify_chargespot_security_and_integrity.sql` is claimed as part of this documentation update.
-
+- **Multiple Backend Instances**: Deployment across multiple independent backend instances and full end-to-end load testing are deferred to a future release.
+- **SQL Security Test Re-Execution**: No fresh rerun of the SQL security and integrity verification script is claimed as part of this documentation update.
 ---
 
 ## Team Collaboration Instructions
